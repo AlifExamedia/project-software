@@ -42,16 +42,46 @@ function run(argv) {
     }
 }
 
+// While VS Code's `code` CLI runs (each time a folder is opened), System Events
+// can list the same process twice, or a process that is gone a moment later.
+// Each process is read once, and one that disappears is skipped.
 function vscodeWindows() {
     const processes = Application('System Events').applicationProcesses.whose({
         bundleIdentifier: BUNDLES.vscode,
     })();
 
     const windows = [];
+    const seenProcesses = [];
 
     processes.forEach((process) => {
-        process.windows().forEach((window) => {
-            const title = window.name() || '';
+        let processWindows;
+
+        try {
+            const pid = process.unixId();
+
+            if (seenProcesses.indexOf(pid) !== -1) {
+                return;
+            }
+
+            seenProcesses.push(pid);
+            processWindows = process.windows();
+        } catch (error) {
+            if (classify(error) !== 'unknown') {
+                throw error;
+            }
+
+            return;
+        }
+
+        processWindows.forEach((window) => {
+            let title;
+
+            try {
+                title = window.name() || '';
+            } catch {
+                // A window that closes while it is being read is skipped.
+                return;
+            }
 
             if (title === '') {
                 return;

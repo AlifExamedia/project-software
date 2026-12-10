@@ -52,7 +52,21 @@ function actOnVsCodeWindow(app, action, matchType, value) {
     })();
 
     for (const process of processes) {
-        for (const window of process.windows()) {
+        // While VS Code's `code` CLI runs, System Events can list a process
+        // that is gone a moment later: skip it.
+        let processWindows;
+
+        try {
+            processWindows = process.windows();
+        } catch (error) {
+            if (classify(error) !== 'unknown') {
+                throw error;
+            }
+
+            continue;
+        }
+
+        for (const window of processWindows) {
             const title = window.name() || '';
 
             if (!matches(title, matchType, value)) {
