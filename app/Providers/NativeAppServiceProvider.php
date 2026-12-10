@@ -2,8 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\Desktop\StatusMenu;
 use Native\Desktop\Contracts\ProvidesPhpIni;
-use Native\Desktop\Facades\Window;
 
 class NativeAppServiceProvider implements ProvidesPhpIni
 {
@@ -13,13 +13,10 @@ class NativeAppServiceProvider implements ProvidesPhpIni
      */
     public function boot(): void
     {
-        Window::open()
-            ->title(config('app.name'))
-            ->width(1360)
-            ->height(880)
-            ->minWidth(1040)
-            ->minHeight(640)
-            ->rememberState();
+        $statusMenu = app(StatusMenu::class);
+
+        $statusMenu->openMainWindow();
+        $statusMenu->install();
     }
 
     /**
