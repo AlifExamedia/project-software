@@ -9,3 +9,51 @@
         'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
 }
+
+/* Launcher colours. They follow the macOS light / dark appearance. */
+@theme {
+    --color-surface: #f5f5f3;
+    --color-panel: #ffffff;
+    --color-raised: #efefec;
+    --color-line: #e2e2de;
+    --color-fg: #1b1b18;
+    --color-muted: #6b6b66;
+    --color-accent: #2563eb;
+    --color-accent-fg: #ffffff;
+    --color-console: #0f0f10;
+
+    --font-mono:
+        ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas,
+        monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --color-surface: #0c0c0c;
+        --color-panel: #151514;
+        --color-raised: #1e1e1d;
+        --color-line: #2a2a28;
+        --color-fg: #ededec;
+        --color-muted: #a1a09a;
+        --color-accent: #3b82f6;
+        --color-accent-fg: #ffffff;
+        --color-console: #0a0a0b;
+    }
+}
+
+html,
+body {
+    height: 100%;
+}
+
+body {
+    @apply bg-surface text-fg antialiased;
+    font-size: 13px;
+    user-select: none;
+}
+
+input,
+textarea,
+pre {
+    user-select: text;
+}
