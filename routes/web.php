@@ -3,6 +3,7 @@
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DesktopAppController;
 use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\SystemStatsController;
 use App\Http\Controllers\TerminalController;
 use Illuminate\Support\Facades\Route;
 
@@ -18,6 +19,8 @@ Route::prefix('apps/{app}')->name('apps.')->controller(DesktopAppController::cla
 });
 
 Route::get('apps', [DesktopAppController::class, 'index'])->name('apps.index');
+
+Route::get('system', SystemStatsController::class)->name('system');
 
 Route::post('settings/{pane}', [DesktopAppController::class, 'openSettings'])
     ->whereIn('pane', ['accessibility', 'automation'])

@@ -9,6 +9,7 @@ import {
     quit as quitAppRoute,
 } from '@/actions/App/Http/Controllers/DesktopAppController';
 import { refresh as refreshProjectsRoute } from '@/actions/App/Http/Controllers/ProjectController';
+import systemStatsRoute from '@/actions/App/Http/Controllers/SystemStatsController';
 import {
     destroy as destroyTerminalRoute,
     index as terminalsRoute,
@@ -20,6 +21,7 @@ import { AppsPanel } from '@/components/apps-panel';
 import { ConfirmDialog, type DialogConfig } from '@/components/confirm-dialog';
 import { ProjectList } from '@/components/project-list';
 import { presetCommand, ProjectPanel } from '@/components/project-panel';
+import { SystemPanel } from '@/components/system-panel';
 import { TerminalPanel } from '@/components/terminal-panel';
 import { usePolling } from '@/hooks/use-polling';
 import { api, errorMessage } from '@/lib/api';
@@ -30,7 +32,9 @@ import type {
     AppWindow,
     Preset,
     Project,
+    SystemStats,
     Terminal,
+    TerminalCounts,
 } from '@/types/launcher';
 
 type Notice = { tone: 'error' | 'info'; text: string };
@@ -85,6 +89,7 @@ export default function Dashboard({
         initialProject(projects),
     );
     const [apps, setApps] = useState<AppsState | null>(null);
+    const [systemStats, setSystemStats] = useState<SystemStats | null>(null);
     const [terminals, setTerminals] = useState<Terminal[]>([]);
     const [activeTerminals, setActiveTerminals] = useState<
         Record<string, string>
@@ -131,8 +136,13 @@ export default function Dashboard({
         return response.terminals;
     }, []);
 
+    const loadSystemStats = useCallback(async () => {
+        setSystemStats(await api<SystemStats>(systemStatsRoute()));
+    }, []);
+
     usePolling(loadApps, 3000);
     usePolling(loadTerminals, 1500);
+    usePolling(loadSystemStats, 5000);
 
     // ---------------------------------------------------------------
     // Derived state
@@ -148,12 +158,19 @@ export default function Dashboard({
         [apps],
     );
 
-    const runningCounts = useMemo(() => {
-        const counts: Record<string, number> = {};
+    const terminalCounts = useMemo(() => {
+        const counts: Record<string, TerminalCounts> = {};
 
         for (const terminal of terminals) {
+            const count = (counts[terminal.project] ??= {
+                open: 0,
+                running: 0,
+            });
+
+            count.open++;
+
             if (terminal.status === 'running') {
-                counts[terminal.project] = (counts[terminal.project] ?? 0) + 1;
+                count.running++;
             }
         }
 
@@ -555,6 +572,8 @@ export default function Dashboard({
             <Head title="Projects" />
             <div className="flex h-screen overflow-hidden">
                 <aside className="flex w-[300px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-line bg-surface p-4">
+                    <SystemPanel stats={systemStats} />
+
                     <AppsPanel
                         apps={apps}
                         busy={busy}
@@ -587,7 +606,7 @@ export default function Dashboard({
                         projects={projects}
                         selected={selectedName}
                         openInVsCode={projectsOpenInVsCode}
-                        runningCounts={runningCounts}
+                        terminalCounts={terminalCounts}
                         refreshing={refreshingProjects}
                         onSelect={setSelectedName}
                         onRefresh={refreshProjects}

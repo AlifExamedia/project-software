@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Badge, SectionTitle } from '@/components/ui';
 import { cn } from '@/lib/utils';
-import type { Project } from '@/types/launcher';
+import type { Project, TerminalCounts } from '@/types/launcher';
 
 export function ProjectList({
     projects,
     selected,
     openInVsCode,
-    runningCounts,
+    terminalCounts,
     refreshing,
     onSelect,
     onRefresh,
@@ -15,7 +15,7 @@ export function ProjectList({
     projects: Project[];
     selected: string | null;
     openInVsCode: Set<string>;
-    runningCounts: Record<string, number>;
+    terminalCounts: Record<string, TerminalCounts>;
     refreshing: boolean;
     onSelect: (name: string) => void;
     onRefresh: () => void;
@@ -54,7 +54,10 @@ export function ProjectList({
 
             <ul className="-mx-1 flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-1">
                 {visible.map((project) => {
-                    const running = runningCounts[project.name] ?? 0;
+                    const { open, running } = terminalCounts[project.name] ?? {
+                        open: 0,
+                        running: 0,
+                    };
                     const isOpen = openInVsCode.has(project.name);
 
                     return (
@@ -81,12 +84,14 @@ export function ProjectList({
                                 <span className="min-w-0 flex-1 truncate font-medium">
                                     {project.name}
                                 </span>
-                                {running > 0 && (
+                                {open > 0 && (
                                     <Badge
-                                        tone="green"
-                                        title={`${running} running`}
+                                        tone={running > 0 ? 'green' : 'neutral'}
+                                        title={`${open} ${open === 1 ? 'terminal' : 'terminals'} open, ${running} running`}
                                     >
-                                        ● {running}
+                                        <span className="font-mono">&gt;_</span>{' '}
+                                        {open}
+                                        {running > 0 && <> · ● {running}</>}
                                     </Badge>
                                 )}
                                 <Badge

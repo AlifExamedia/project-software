@@ -59,6 +59,24 @@ export type Terminal = {
     exitCode: number | null;
 };
 
+/** Bytes. */
+export type Usage = {
+    total: number;
+    used: number;
+    free: number;
+};
+
+/** Null when macOS didn't answer. */
+export type SystemStats = {
+    memory: Usage | null;
+    storage: Usage | null;
+};
+
+export type TerminalCounts = {
+    open: number;
+    running: number;
+};
+
 export type TerminalOutput = {
     output: string;
     offset: number;
