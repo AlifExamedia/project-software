@@ -48,6 +48,66 @@ class SystemStats
     }
 
     /**
+     * Total, used and free swap in bytes, or null when macOS doesn't answer.
+     *
+     * macOS grows and shrinks the swap files on demand, so a total of 0 is
+     * normal: it means nothing has been swapped out.
+     *
+     * @return array{total: int, used: int, free: int}|null
+     */
+    public function swap(): ?array
+    {
+        $output = $this->run(['/usr/sbin/sysctl', '-n', 'vm.swapusage']);
+
+        return $output === null ? null : $this->parseSwapUsage($output);
+    }
+
+    /**
+     * How hard macOS is working to find memory, as Activity Monitor's memory
+     * pressure graph shows it, or null when macOS doesn't answer.
+     *
+     * @return 'normal'|'warning'|'critical'|null
+     */
+    public function memoryPressure(): ?string
+    {
+        $output = $this->run(['/usr/sbin/sysctl', '-n', 'kern.memorystatus_vm_pressure_level']);
+
+        return match ($output) {
+            '1' => 'normal',
+            '2' => 'warning',
+            '4' => 'critical',
+            default => null,
+        };
+    }
+
+    /**
+     * Swap in bytes, from sysctl's vm.swapusage.
+     *
+     * Parses output such as:
+     *   total = 2048.00M  used = 1024.50M  free = 1023.50M  (encrypted)
+     *
+     * @return array{total: int, used: int, free: int}|null
+     */
+    public function parseSwapUsage(string $swapUsage): ?array
+    {
+        $bytes = [];
+
+        foreach (['total', 'used', 'free'] as $field) {
+            if (preg_match('/\b'.$field.'\s*=\s*(\d+(?:\.\d+)?)([KMGT])?\b/i', $swapUsage, $match) !== 1) {
+                return null;
+            }
+
+            $power = ['' => 0, 'K' => 1, 'M' => 2, 'G' => 3, 'T' => 4][strtoupper($match[2] ?? '')];
+
+            $bytes[$field] = (int) round((float) $match[1] * 1024 ** $power);
+        }
+
+        $used = min($bytes['used'], $bytes['total']);
+
+        return ['total' => $bytes['total'], 'used' => $used, 'free' => $bytes['total'] - $used];
+    }
+
+    /**
      * Total, used and free space of the disk in bytes, or null when it can't be read.
      *
      * "Free" is the space available to apps right now; Finder may show a little

@@ -66,9 +66,13 @@ export type Usage = {
     free: number;
 };
 
+export type MemoryPressure = 'normal' | 'warning' | 'critical';
+
 /** Null when macOS didn't answer. */
 export type SystemStats = {
     memory: Usage | null;
+    swap: Usage | null;
+    pressure: MemoryPressure | null;
     storage: Usage | null;
 };
 

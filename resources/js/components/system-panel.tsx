@@ -1,6 +1,6 @@
 import { SectionTitle } from '@/components/ui';
 import { cn } from '@/lib/utils';
-import type { SystemStats, Usage } from '@/types/launcher';
+import type { MemoryPressure, SystemStats, Usage } from '@/types/launcher';
 
 /**
  * Bytes as GB or TB, one decimal below 100. Memory uses 1024 and disks 1000
@@ -39,6 +39,7 @@ export function SystemPanel({ stats }: { stats: SystemStats | null }) {
                     loading={stats === null}
                     base={1024}
                 />
+                <MemoryDetails stats={stats} />
                 <UsageBar
                     label="Storage"
                     usage={stats?.storage}
@@ -111,6 +112,63 @@ function UsageBar({
             </div>
             <div className="mt-1 text-[11px] text-muted tabular-nums">
                 {free} left
+            </div>
+        </div>
+    );
+}
+
+const pressureLabel: Record<MemoryPressure, string> = {
+    normal: 'Normal',
+    warning: 'High',
+    critical: 'Critical',
+};
+
+const pressureDot: Record<MemoryPressure, string> = {
+    normal: 'bg-green-500',
+    warning: 'bg-amber-500',
+    critical: 'bg-red-500',
+};
+
+/**
+ * Swap and memory pressure under the RAM bar. Pressure, not "RAM used", says
+ * whether the Mac is short of memory: macOS fills spare RAM with cache.
+ */
+function MemoryDetails({ stats }: { stats: SystemStats | null }) {
+    const loading = stats === null;
+    const swap = stats?.swap;
+    const pressure = stats?.pressure;
+
+    return (
+        <div className="-mt-1.5 flex flex-col gap-0.5 text-[11px]">
+            <div className="flex items-baseline justify-between gap-2">
+                <span className="text-muted">Swap</span>
+                <span className="text-muted tabular-nums">
+                    {loading
+                        ? 'Checking…'
+                        : !swap
+                          ? 'Could not read'
+                          : swap.used === 0
+                            ? 'None used'
+                            : `${formatBytes(swap.used, 1024)} used`}
+                </span>
+            </div>
+            <div className="flex items-baseline justify-between gap-2">
+                <span className="text-muted">Memory pressure</span>
+                {loading || !pressure ? (
+                    <span className="text-muted">
+                        {loading ? 'Checking…' : 'Could not read'}
+                    </span>
+                ) : (
+                    <span className="inline-flex items-center gap-1.5">
+                        <span
+                            className={cn(
+                                'size-1.5 rounded-full',
+                                pressureDot[pressure],
+                            )}
+                        />
+                        {pressureLabel[pressure]}
+                    </span>
+                )}
             </div>
         </div>
     );
