@@ -1,5 +1,11 @@
 import { Head, router } from '@inertiajs/react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useState,
+    type ReactNode,
+} from 'react';
 import {
     closeWindow as closeWindowRoute,
     focusWindow as focusWindowRoute,
@@ -226,15 +232,95 @@ export default function Dashboard({
         await loadTerminals();
     };
 
-    const openApp = (app: AppKey, projectName?: string) =>
-        run(`open:${app}`, async () => {
-            await api(
-                openAppRoute(app),
-                projectName ? { project: projectName } : {},
-            );
-            await wait(800);
-            await loadApps();
+    /**
+     * Ask before an action that has a single choice besides Cancel.
+     */
+    const confirmAction = ({
+        title,
+        body,
+        label,
+        variant = 'primary',
+        onConfirm,
+        onCancel,
+    }: {
+        title: string;
+        body: ReactNode;
+        label: string;
+        variant?: 'default' | 'primary' | 'danger';
+        onConfirm: () => void;
+        onCancel?: () => void;
+    }) =>
+        setDialog({
+            title,
+            body,
+            actions: [{ label, variant, onSelect: onConfirm }],
+            onCancel,
         });
+
+    const openApp = (app: AppKey, openProject?: Project) => {
+        const open = () =>
+            void run(`open:${app}`, async () => {
+                await api(
+                    openAppRoute(app),
+                    openProject ? { project: openProject.name } : {},
+                );
+                await wait(800);
+                await loadApps();
+            });
+
+        if (app === 'vscode') {
+            confirmAction(
+                openProject
+                    ? {
+                          title: `Open ${openProject.name} in VS Code?`,
+                          body: (
+                              <p>
+                                  Opens{' '}
+                                  <span className="font-mono text-fg">
+                                      {openProject.path}
+                                  </span>{' '}
+                                  in VS Code. If it is already open, its window
+                                  comes to the front instead.
+                              </p>
+                          ),
+                          label: 'Open in VS Code',
+                          onConfirm: open,
+                      }
+                    : {
+                          title: 'Open VS Code?',
+                          body: 'Starts VS Code, or brings it to the front if it is already running.',
+                          label: 'Open VS Code',
+                          onConfirm: open,
+                      },
+            );
+
+            return;
+        }
+
+        confirmAction(
+            openProject
+                ? {
+                      title: `Open ${openProject.name} in Chrome?`,
+                      body: (
+                          <p>
+                              Opens{' '}
+                              <span className="font-mono text-fg">
+                                  {openProject.url}
+                              </span>{' '}
+                              in Chrome.
+                          </p>
+                      ),
+                      label: 'Open site',
+                      onConfirm: open,
+                  }
+                : {
+                      title: 'Open a new Chrome window?',
+                      body: 'Opens a new, empty Chrome window.',
+                      label: 'Open new window',
+                      onConfirm: open,
+                  },
+        );
+    };
 
     const quitApp = (app: AppKey) => {
         const windows = apps?.[app].windows ?? [];
@@ -300,23 +386,44 @@ export default function Dashboard({
     };
 
     const focusWindow = (app: AppKey, window: AppWindow) =>
-        run(`focus:${window.id}`, async () => {
-            await api(focusWindowRoute(app), {
-                match: app === 'chrome' ? 'id' : 'title',
-                value: window.id,
-            });
-        }).finally(() => void loadApps());
+        confirmAction({
+            title: `Bring this ${APP_NAMES[app]} window to the front?`,
+            body: <p className="font-mono break-all text-fg">{window.title}</p>,
+            label: 'Bring to front',
+            onConfirm: () =>
+                void run(`focus:${window.id}`, async () => {
+                    await api(focusWindowRoute(app), {
+                        match: app === 'chrome' ? 'id' : 'title',
+                        value: window.id,
+                    });
+                }).finally(() => void loadApps()),
+        });
+
+    const focusProjectWindow = (focusProject: Project) =>
+        confirmAction({
+            title: `Show ${focusProject.name} in VS Code?`,
+            body: 'Brings its VS Code window to the front.',
+            label: 'Show in VS Code',
+            onConfirm: () =>
+                void run('focus-project-window', () =>
+                    api(focusWindowRoute('vscode'), {
+                        match: 'folder',
+                        value: focusProject.folder,
+                    }),
+                ),
+        });
 
     /**
      * Close a VS Code window (by exact title, or by project folder) or a
-     * Chrome window. If the VS Code project still has running terminals,
-     * ask whether to stop them as well.
+     * Chrome window, after asking. If the VS Code project still has running
+     * terminals, ask whether to stop them as well.
      */
     const closeWindow = (
         app: AppKey,
         match: { match: 'title' | 'folder' | 'id'; value: string },
         projectName: string | null,
         busyKey: string,
+        window: AppWindow | null = null,
     ) => {
         const close = (stopFirst: Terminal[]) =>
             run(busyKey, async () => {
@@ -334,7 +441,37 @@ export default function Dashboard({
                 : [];
 
         if (running.length === 0) {
-            void close([]);
+            const description =
+                window === null ? (
+                    <p>
+                        The VS Code window for {projectName} closes. VS Code
+                        asks about unsaved changes as usual.
+                    </p>
+                ) : (
+                    <>
+                        <p className="font-mono break-all text-fg">
+                            {window.title}
+                        </p>
+                        <p className="mt-2">
+                            {app === 'chrome'
+                                ? window.tabs !== null && window.tabs > 1
+                                    ? `All ${window.tabs} tabs in it close.`
+                                    : 'Its tab closes.'
+                                : 'VS Code asks about unsaved changes as usual.'}
+                        </p>
+                    </>
+                );
+
+            confirmAction({
+                title:
+                    window === null
+                        ? `Close the VS Code window for ${projectName}?`
+                        : `Close this ${APP_NAMES[app]} window?`,
+                body: description,
+                label: 'Close window',
+                variant: 'danger',
+                onConfirm: () => void close([]),
+            });
 
             return;
         }
@@ -504,9 +641,26 @@ export default function Dashboard({
     };
 
     const stopTerminal = (terminal: Terminal) =>
-        void run(`stop:${terminal.id}`, async () => {
-            await api(stopTerminalRoute(terminal.id));
-            await loadTerminals();
+        confirmAction({
+            title: `Stop ${terminal.label}?`,
+            body: (
+                <>
+                    <code className="block rounded bg-raised px-2 py-1.5 font-mono text-[12px] text-fg">
+                        {terminal.command}
+                    </code>
+                    <p className="mt-3">
+                        The process stops. Its tab and output stay, so you can
+                        read them or run it again.
+                    </p>
+                </>
+            ),
+            label: 'Stop',
+            variant: 'danger',
+            onConfirm: () =>
+                void run(`stop:${terminal.id}`, async () => {
+                    await api(stopTerminalRoute(terminal.id));
+                    await loadTerminals();
+                }),
         });
 
     const removeTerminal = (terminal: Terminal) =>
@@ -534,7 +688,13 @@ export default function Dashboard({
 
     const closeTerminal = (terminal: Terminal) => {
         if (terminal.status !== 'running') {
-            void removeTerminal(terminal);
+            confirmAction({
+                title: `Close ${terminal.label}?`,
+                body: 'The tab closes and its output is deleted.',
+                label: 'Close tab',
+                variant: 'danger',
+                onConfirm: () => void removeTerminal(terminal),
+            });
 
             return;
         }
@@ -557,11 +717,53 @@ export default function Dashboard({
             return;
         }
 
-        void run('stop-all', async () => {
-            await api(stopProjectRoute(project.name));
-            await loadTerminals();
+        const running = runningFor([project.name]);
+
+        confirmAction({
+            title: `Stop ${running.length} ${running.length === 1 ? 'terminal' : 'terminals'} for ${project.name}?`,
+            body: (
+                <div>
+                    These terminals stop. Their tabs and output stay.
+                    {terminalList(running)}
+                </div>
+            ),
+            label: 'Stop all',
+            variant: 'danger',
+            onConfirm: () =>
+                void run('stop-all', async () => {
+                    await api(stopProjectRoute(project.name));
+                    await loadTerminals();
+                }),
         });
     };
+
+    /**
+     * Ask before running a typed command. Resolves true once it has started,
+     * so the input is cleared, and false when cancelled or it failed.
+     */
+    const runCustomCommand = (command: string) =>
+        new Promise<boolean>((resolve) => {
+            if (project === null) {
+                resolve(false);
+
+                return;
+            }
+
+            confirmAction({
+                title: `Run this command on ${project.name}?`,
+                body: (
+                    <>
+                        <code className="block rounded bg-raised px-2 py-1.5 font-mono text-[12px] break-all text-fg">
+                            {command}
+                        </code>
+                        <p className="mt-3">Runs in {project.path}.</p>
+                    </>
+                ),
+                label: 'Run',
+                onConfirm: () => void startTerminal({ command }).then(resolve),
+                onCancel: () => resolve(false),
+            });
+        });
 
     // ---------------------------------------------------------------
     // Render
@@ -577,11 +779,9 @@ export default function Dashboard({
                     <AppsPanel
                         apps={apps}
                         busy={busy}
-                        onOpen={(app) => void openApp(app)}
+                        onOpen={(app) => openApp(app)}
                         onQuit={quitApp}
-                        onFocusWindow={(app, window) =>
-                            void focusWindow(app, window)
-                        }
+                        onFocusWindow={focusWindow}
                         onCloseWindow={(app, window) =>
                             closeWindow(
                                 app,
@@ -590,6 +790,7 @@ export default function Dashboard({
                                     : { match: 'title', value: window.title },
                                 window.project,
                                 `close:${window.id}`,
+                                window,
                             )
                         }
                         onOpenSettings={openSettings}
@@ -650,16 +851,9 @@ export default function Dashboard({
                                     project.name,
                                 )}
                                 busy={busy}
-                                onOpenVsCode={() =>
-                                    void openApp('vscode', project.name)
-                                }
+                                onOpenVsCode={() => openApp('vscode', project)}
                                 onFocusVsCode={() =>
-                                    void run('focus-project-window', () =>
-                                        api(focusWindowRoute('vscode'), {
-                                            match: 'folder',
-                                            value: project.folder,
-                                        }),
-                                    )
+                                    focusProjectWindow(project)
                                 }
                                 onCloseVsCode={() =>
                                     closeWindow(
@@ -672,13 +866,9 @@ export default function Dashboard({
                                         'close-project-window',
                                     )
                                 }
-                                onOpenSite={() =>
-                                    void openApp('chrome', project.name)
-                                }
+                                onOpenSite={() => openApp('chrome', project)}
                                 onRunPreset={runPreset}
-                                onRunCustom={(command) =>
-                                    startTerminal({ command })
-                                }
+                                onRunCustom={runCustomCommand}
                             />
                             <TerminalPanel
                                 terminals={projectTerminals}

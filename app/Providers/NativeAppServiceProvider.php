@@ -15,6 +15,7 @@ class NativeAppServiceProvider implements ProvidesPhpIni
     {
         $statusMenu = app(StatusMenu::class);
 
+        $statusMenu->installApplicationMenu();
         $statusMenu->openMainWindow();
         $statusMenu->install();
     }

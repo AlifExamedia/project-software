@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useCallback, useEffect, type ReactNode } from 'react';
 import { Button } from '@/components/ui';
 
 export type DialogAction = {
@@ -11,6 +11,8 @@ export type DialogConfig = {
     title: string;
     body: ReactNode;
     actions: DialogAction[];
+    /** Runs when the dialog is dismissed without choosing an action. */
+    onCancel?: () => void;
 };
 
 /**
@@ -23,6 +25,11 @@ export function ConfirmDialog({
     dialog: DialogConfig | null;
     onClose: () => void;
 }) {
+    const cancel = useCallback(() => {
+        onClose();
+        dialog?.onCancel?.();
+    }, [dialog, onClose]);
+
     useEffect(() => {
         if (dialog === null) {
             return;
@@ -30,14 +37,14 @@ export function ConfirmDialog({
 
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
-                onClose();
+                cancel();
             }
         };
 
         window.addEventListener('keydown', onKeyDown);
 
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [dialog, onClose]);
+    }, [dialog, cancel]);
 
     if (dialog === null) {
         return null;
@@ -48,7 +55,7 @@ export function ConfirmDialog({
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6"
             onMouseDown={(event) => {
                 if (event.target === event.currentTarget) {
-                    onClose();
+                    cancel();
                 }
             }}
         >
@@ -65,7 +72,7 @@ export function ConfirmDialog({
                     {dialog.body}
                 </div>
                 <div className="mt-5 flex flex-wrap justify-end gap-2">
-                    <Button onClick={onClose} autoFocus>
+                    <Button onClick={cancel} autoFocus>
                         Cancel
                     </Button>
                     {dialog.actions.map((action) => (
